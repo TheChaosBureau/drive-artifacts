@@ -1,8 +1,18 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # "/" covers the workflows and the root action.yml; the download action
+    # lives in its own folder and is only seen when listed.
+    directories: ["/", "/download"]
     schedule: { interval: weekly }
+    groups:
+      # The steps of one action must move together: CodeQL refuses to run
+      # init and analyze at different versions, and a test holds the two
+      # composite actions to one setup-uv pin.
+      codeql-action:
+        patterns: ["github/codeql-action*"]
+      setup-uv:
+        patterns: ["astral-sh/setup-uv"]
   - package-ecosystem: uv
     directory: /
     schedule: { interval: weekly }
