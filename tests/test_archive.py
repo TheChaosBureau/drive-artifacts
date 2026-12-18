@@ -320,21 +320,24 @@ def test_a_truncated_member_is_an_integrity_error(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("offset", "fmt", "value", "cause"),
+    ("central", "local", "fmt", "value", "cause"),
     [
-        (10, "<H", 99, NotImplementedError),  # a compression method zipfile cannot undo
-        (8, "<H", 1, RuntimeError),  # the encrypted flag, with no password to give
+        (10, 8, "<H", 99, NotImplementedError),  # a compression method zipfile cannot undo
+        (8, 6, "<H", 1, RuntimeError),  # the encrypted flag, with no password to give
     ],
     ids=["unsupported-method", "encrypted"],
 )
 def test_an_unreadable_member_is_an_integrity_error(
-    tmp_path: Path, offset: int, fmt: str, value: int, cause: type[Exception]
+    tmp_path: Path, central: int, local: int, fmt: str, value: int, cause: type[Exception]
 ) -> None:
     bad = tmp_path / "bad.zip"
     with zipfile.ZipFile(bad, "w") as zf:
         zf.writestr("a.bin", b"x" * 100)
     raw = bytearray(bad.read_bytes())
-    struct.pack_into(fmt, raw, raw.index(b"PK\x01\x02") + offset, value)  # central directory
+    # Both headers say the same thing: newer Pythons refuse a member whose two headers
+    # disagree before they look at what the field means.
+    struct.pack_into(fmt, raw, raw.index(b"PK\x01\x02") + central, value)  # central directory
+    struct.pack_into(fmt, raw, raw.index(b"PK\x03\x04") + local, value)  # local file header
     bad.write_bytes(raw)
     with pytest.raises(IntegrityError, match=r"a\.bin") as caught:
         safe_extract(bad, tmp_path / "o")
